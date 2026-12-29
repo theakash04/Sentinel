@@ -35,7 +35,7 @@ ask() {
     printf '%s: ' "$2" >/dev/tty
     IFS= read -r answer </dev/tty || return 0
     [ -n "$answer" ] || return 0 # skipped
-    printf '%s\n' "$answer" | grep -Eqx "$3" && break
+    printf '%s\n' "$answer" | grep -Eqx -e "$3" && break
     printf 'That does not look right. Try again, or press Enter to skip.\n' >/dev/tty
   done
   NAME="$1" VALUE="$answer" awk \

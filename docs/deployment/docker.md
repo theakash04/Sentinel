@@ -5,7 +5,51 @@ build them from this repository; once you [publish a
 release](production.md#1-publish-a-release-maintainers-only), you can use
 `ghcr.io/<owner>/sentinel` and `ghcr.io/<owner>/sentinel-watchdog` instead.
 
-## Agent
+## Quick setup from published images
+
+Once the images are on `ghcr.io` (see [below](#publishing-the-images)), one command
+on the target machine sets everything up. It needs Docker and nothing else from
+this repository. Replace `OWNER/REPO` with your GitHub repository.
+
+```sh
+# the watchdog, on its own machine
+curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/docker-setup.sh | sudo sh -s -- watchdog
+
+# the agent, on each machine to back up: name the folders
+curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/docker-setup.sh | sudo sh -s -- agent /home /etc
+```
+
+It writes `compose.yaml` into `./sentinel-watchdog` or `./sentinel-agent`, asks for
+the Telegram token and chat ID (the agent then starts `sentinel init`) and starts
+the container. Run it again to update; your settings are kept. The commands in the
+rest of this page work in that directory too.
+
+To try the main branch before the first release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/HEAD/install/docker-setup.sh |
+  sudo SENTINEL_REPO=OWNER/REPO sh -s -- watchdog
+```
+
+### Publishing the images
+
+Push this repository to GitHub. There is nothing to configure:
+
+- **Every push to `main` or `master`** runs all tests, then builds both images and
+  publishes them as `edge` (`.github/workflows/publish.yml`; it also has a "Run
+  workflow" button).
+- **A version tag** (`git tag v0.1.0 && git push origin v0.1.0`) publishes that
+  version and `latest`, plus a release with `docker-setup.sh` and the binaries.
+
+The run's summary page shows the commands with your repository filled in.
+
+**Once, after the first run:** GitHub creates new packages as private. Make
+`sentinel` and `sentinel-watchdog` public (your profile → Packages → the package →
+Package settings → Change visibility; this can't be undone), or run
+`docker login ghcr.io` on each machine. The `curl` commands also need a public
+repository.
+
+## Agent, from a checkout
 
 ```sh
 cd deploy/agent
@@ -35,7 +79,7 @@ It backs up everything under `/backup`, plus its own settings.
 It runs as root to read files of every owner, but with four capabilities only, a
 read-only file system and no new privileges.
 
-## Watchdog
+## Watchdog, from a checkout
 
 ```sh
 cd deploy/watchdog

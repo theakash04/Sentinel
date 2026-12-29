@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          # shellcheck disable=SC2016 # the backticks are Markdown
+          fence=$(printf '\140\140\140') # Markdown code fence
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             get="curl -fsSL $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/docker-setup.sh | sh -s --"
           else
@@ -61,8 +61,8 @@ jobs:
             echo "## Images published"
             echo
             echo "Watchdog:"
-            printf '```sh\n%s watchdog\n```\n' "$get"
+            printf '%ssh\n%s watchdog\n%s\n' "$fence" "$get" "$fence"
             echo "Agent, followed by the folders to back up:"
-            printf '```sh\n%s agent /home /etc\n```\n' "$get"
+            printf '%ssh\n%s agent /home /etc\n%s\n' "$fence" "$get" "$fence"
             echo "First time only: make both packages public (your profile, Packages, the package, Package settings, Change visibility)."
           } >> "$GITHUB_STEP_SUMMARY"

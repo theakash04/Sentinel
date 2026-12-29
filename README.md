@@ -36,6 +36,14 @@ sudo sentinel-watchdog machine add hetzner-01     # → token; on the server: su
 cd watchdog/worker && npm ci && npx wrangler deploy --secrets-file ../../deploy/watchdog/.env
 ```
 
+With Docker, from the images your repository publishes
+([details](docs/deployment/docker.md#quick-setup-from-published-images)):
+
+```sh
+curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/docker-setup.sh | sudo sh -s -- watchdog
+curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/docker-setup.sh | sudo sh -s -- agent /home /etc
+```
+
 ## Everyday use
 
 ```sh

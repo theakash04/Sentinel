@@ -290,9 +290,11 @@ The script runs the full lifecycle in a temporary directory: backup, checking
 for plaintext on the remote, heartbeat, restores, verify, drill, doctor, the
 failure alert, recovery from the kit, and reading the repo with vanilla restic.
 
-CI (`.github/workflows/ci.yml`) runs on every push and pull request: the Go tests with the
+CI (`.github/workflows/ci.yml`) runs on every pull request, and on every push to `main` or
+`master` before `publish.yml` publishes the `edge` images: the Go tests with the
 race detector and as 32-bit, `e2e.sh`, every release file, the TypeScript watchdog on all
-its hosts, the container and Lambda tests, the ARM images under emulation, and shellcheck.
+its hosts, the container and Lambda tests, the ARM images under emulation,
+shellcheck and the Docker setup script.
 
 Run `make lint test` and `scripts/e2e.sh` before opening a pull request.
 
