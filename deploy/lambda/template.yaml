@@ -1,0 +1,163 @@
+# Sentinel's watchdog on AWS: one small Lambda function with a public URL, its
+# state in S3, and a schedule that looks for silent machines every 5 minutes.
+#
+# deploy.sh next to this file builds and deploys it. By hand:
+#   make lambda
+#   aws cloudformation package --template-file deploy/lambda/template.yaml \
+#     --s3-bucket A-BUCKET-OF-YOURS --output-template-file packaged.yaml
+#   aws cloudformation deploy --template-file packaged.yaml \
+#     --stack-name sentinel-watchdog --capabilities CAPABILITY_IAM \
+#     --parameter-overrides TelegramToken=... TelegramChatIds=... Machines=swd1_...
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Sentinel watchdog - alerts you when backups stop
+
+Parameters:
+  TelegramToken:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Token of the Telegram bot that sends the alerts
+  TelegramChatIds:
+    Type: String
+    Default: ""
+    Description: Chats the bot writes to, separated by commas
+  Machines:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: >-
+      Registration tokens (swd1_...), separated by commas. "sudo sentinel watchdog connect URL"
+      prints one on each machine. Lambda's 4 KB limit allows for about 15.
+  UiUsername:
+    Type: String
+    Default: admin
+    Description: User of the read-only dashboard
+  UiPassword:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Password of the dashboard, 16 or more characters. Empty turns it off
+  GraceS:
+    Type: String
+    Default: ""
+    Description: Extra seconds before a silent machine counts as overdue (default 1800)
+  DigestWeekday:
+    Type: String
+    Default: ""
+    Description: Day of the weekly summary, 0 (Sunday) to 6, or off (default Monday)
+  DigestHourUtc:
+    Type: String
+    Default: ""
+    Description: Hour of the weekly summary, 0 to 23 UTC (default 8)
+
+Resources:
+  State:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: watchdog
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Without ListBucket, S3 answers "forbidden" for a file that doesn't exist yet.
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt State.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${State.Arn}/state.json"
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: 30
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Sentinel watchdog
+      Runtime: provided.al2023
+      Architectures: [arm64]
+      Handler: bootstrap
+      Code: ../../dist/sentinel-watchdog_lambda.zip
+      MemorySize: 128
+      Timeout: 30
+      Role: !GetAtt Role.Arn
+      LoggingConfig:
+        LogGroup: !Ref Logs
+      Environment:
+        Variables:
+          STATE_URL: !Sub "s3://${State}/state.json"
+          TELEGRAM_TOKEN: !Ref TelegramToken
+          TELEGRAM_CHAT_IDS: !Ref TelegramChatIds
+          MACHINES: !Ref Machines
+          UI_USERNAME: !Ref UiUsername
+          UI_PASSWORD: !Ref UiPassword
+          GRACE_S: !Ref GraceS
+          DIGEST_WEEKDAY: !Ref DigestWeekday
+          DIGEST_HOUR_UTC: !Ref DigestHourUtc
+
+  # Anyone may call the URL; the watchdog itself checks every heartbeat's
+  # signature. A public URL needs both permissions.
+  Url:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref Function
+      AuthType: NONE
+  UrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Principal: "*"
+      Action: lambda:InvokeFunctionUrl
+      FunctionUrlAuthType: NONE
+  UrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Principal: "*"
+      Action: lambda:InvokeFunction
+      InvokedViaFunctionUrl: true
+
+  Schedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Lets the Sentinel watchdog look for silent machines
+      ScheduleExpression: rate(5 minutes)
+      Targets:
+        - Id: watchdog
+          Arn: !GetAtt Function.Arn
+  SchedulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Principal: events.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceArn: !GetAtt Schedule.Arn
+
+Outputs:
+  Url:
+    Description: Address of the watchdog, for "sudo sentinel watchdog connect"
+    Value: !GetAtt Url.FunctionUrl

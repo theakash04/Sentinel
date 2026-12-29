@@ -1,0 +1,64 @@
+# Full-system backup — the default produced by `sentinel init`.
+# Everything except pseudo-filesystems and caches: every folder, every
+# dotfile, every .env. Copy to /etc/sentinel/config.toml (mode 0600).
+
+[machine]
+id = "hetzner-01"
+
+[backup]
+mode = "full"            # back up "/" minus excludes
+interval_hours = 4
+jitter_minutes = 15      # ± random offset so Drive API calls stay smooth
+# Always excluded in full mode: /proc /sys /dev /run /tmp /mnt /media
+# /var/cache /var/tmp /lost+found swap files and Sentinel's own cache.
+exclude = [
+  "/home/*/.cache",
+  "*.tmp",
+]
+package_list = true      # record installed packages + OS info before each run
+
+[retention]              # every kept snapshot is a restore point
+hourly = 48
+daily = 14
+weekly = 8
+monthly = 12
+prune_every = "1d"       # how often to free the space of dropped snapshots
+
+[verify]
+check_every = "7d"       # restic check, re-reading a random subset of data
+subset = "5%"
+drill_every = "30d"      # restore sample files and compare with live ones
+drill_files = 20
+
+[repo]
+remote = "gdrive"
+path = "backups/hetzner-01"
+password_file = "/etc/sentinel/repo.pass"
+
+# Upload settings. Leave them out: Sentinel picks them by available memory.
+# restic buffers (connections + 1) x pack_size_mib in /var/lib/sentinel/tmp.
+#   under 1 GB: 16 MiB x 2    under 4 GB: 32 MiB x 3    otherwise: 128 MiB x 5
+# [engine]
+# pack_size_mib = 16
+# connections = 2
+
+[telegram]
+token = "123456:ABC-your-bot-token"
+allowed_chat_ids = [123456789]
+# pin_hash = "..."       # set with: sudo sentinel pin set
+
+[watchdog]
+url = "https://sentinel-watchdog.you.workers.dev"
+secret = "generated-by-sentinel-init-40-chars-long"
+
+[notify]
+notify_nochange = true   # "🟢 no changes" messages prove the agent is alive
+
+[notify.email]           # optional fallback for critical alerts
+enabled = false
+host = "smtp.example.com"
+port = 587
+username = ""
+password = ""
+from = "sentinel@example.com"
+to = "you@example.com"

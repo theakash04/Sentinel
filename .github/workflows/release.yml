@@ -1,0 +1,44 @@
+# Publishes a version when its tag is pushed:
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# A GitHub release with the binaries, checksums, installers and the Lambda zip,
+# and both container images on ghcr.io. A tag like v0.2.0-rc1 becomes a
+# prerelease and does not move "latest".
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  binaries:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make release VERSION="$GITHUB_REF_NAME" REPO="$GITHUB_REPOSITORY"
+      - run: |
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          mapfile -t files < <(find dist -maxdepth 1 -type f)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${prerelease[@]}" "${files[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  images:
+    needs: ci
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml

@@ -1,0 +1,166 @@
+{
+  "_comment": "Rules for the whole watchdog: outages, missing state, the digest and the alert outbox. Both the Go watchdog (watchdog/internal/core/state.go) and the TypeScript version (watchdog/worker/src/core.ts) must pass every case. Each step loads the saved JSON, does one thing and saves it again. 'send' claims the messages that are due: true delivers them, false fails, null crashes before the result is saved.",
+  "scenarios": [
+    {
+      "name": "the first start says so once",
+      "config": {"machines": [{"id": "a", "interval_s": 3600, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": null,
+      "steps": [
+        {"now": 1000000, "check": true, "expect": ["started"]},
+        {"now": 1000000, "send": true, "messages": 1},
+        {"now": 1000060, "check": true, "expect": []}
+      ],
+      "states": {"a": "unknown"}, "outbox": 0
+    },
+    {
+      "name": "a state file from before the outbox keeps working",
+      "config": {"machines": [{"id": "a", "interval_s": 3600, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": {"machines": {"a": {"id": "a", "last_ts": 1000000, "last_seen": 1000000, "last": {"ts": 1000000, "status": "ok", "interval_s": 3600}, "history": null, "paused_until": 0, "overdue": false, "overdue_since": 0, "alerts_sent": 0, "next_alert_at": 0, "consecutive_failures": 0}}, "digest_last_sent": 0},
+      "steps": [
+        {"now": 1007800, "check": true, "expect": []},
+        {"now": 1007801, "check": true, "expect": ["overdue"]},
+        {"now": 1007900, "machine": "a", "hb": {"ts": 1007900, "status": "ok", "interval_s": 3600, "snapshot_count": 1}, "expect": ["recovered"]}
+      ],
+      "states": {"a": "ok"}, "outbox": 2
+    },
+    {
+      "name": "a damaged state file starts over and says so",
+      "config": {"machines": [{"id": "a", "interval_s": 3600, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": "{\"machines\": {\"a\"",
+      "steps": [
+        {"now": 1000000, "machine": "a", "hb": {"ts": 1000000, "status": "ok", "interval_s": 3600}, "expect": ["started"]}
+      ],
+      "states": {"a": "ok"}, "outbox": 1
+    },
+    {
+      "name": "a registered machine that never reports is mentioned once",
+      "config": {"machines": [{"id": "a", "interval_s": 900, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": {"machines": {}, "digest_last_sent": 0},
+      "steps": [
+        {"now": 1000000, "check": true, "expect": []},
+        {"now": 1001200, "check": true, "expect": []},
+        {"now": 1002400, "check": true, "expect": []},
+        {"now": 1002401, "check": true, "expect": ["never_reported"]},
+        {"now": 1004000, "check": true, "expect": []},
+        {"now": 1005000, "machine": "a", "hb": {"ts": 1005000, "status": "ok", "interval_s": 900}, "expect": []},
+        {"now": 1006500, "check": true, "expect": []},
+        {"now": 1007400, "check": true, "expect": []},
+        {"now": 1007401, "check": true, "expect": ["overdue"]}
+      ],
+      "states": {"a": "overdue"}, "outbox": 2
+    },
+    {
+      "name": "after its own outage the watchdog gives machines time instead of declaring them dead",
+      "config": {"machines": [{"id": "a", "interval_s": 1800, "grace_s": 600}, {"id": "b", "interval_s": 1800, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": {"machines": {}, "digest_last_sent": 0},
+      "steps": [
+        {"now": 1000000, "machine": "a", "hb": {"ts": 1000000, "status": "ok", "interval_s": 1800}, "expect": []},
+        {"now": 1000000, "machine": "b", "hb": {"ts": 1000000, "status": "ok", "interval_s": 1800}, "expect": []},
+        {"now": 1000060, "check": true, "expect": []},
+        {"now": 1020000, "check": true, "expect": ["outage"]},
+        {"now": 1021000, "machine": "a", "hb": {"ts": 1021000, "status": "ok", "interval_s": 1800}, "expect": []},
+        {"now": 1021600, "check": true, "expect": []},
+        {"now": 1022400, "check": true, "expect": []},
+        {"now": 1022401, "check": true, "expect": ["overdue"]}
+      ],
+      "states": {"a": "ok", "b": "overdue"}, "outbox": 2
+    },
+    {
+      "name": "an outage doesn't silence a machine that was already dead",
+      "config": {"machines": [{"id": "a", "interval_s": 900, "grace_s": 600}], "chats": [1], "digest": null},
+      "state": {"machines": {}, "digest_last_sent": 0},
+      "steps": [
+        {"now": 1000000, "machine": "a", "hb": {"ts": 1000000, "status": "ok", "interval_s": 900}, "expect": []},
+        {"now": 1001500, "check": true, "expect": []},
+        {"now": 1002401, "check": true, "expect": ["overdue"]},
+        {"now": 1010000, "check": true, "expect": ["outage", "reminder"]}
+      ],
+      "states": {"a": "overdue"}, "outbox": 3
+    },
+    {
+      "name": "a host that keeps falling asleep is mentioned once a day",
+      "config": {"machines": [{"id": "a", "interval_s": 14400, "grace_s": 1800}], "chats": [1], "digest": null},
+      "state": {"machines": {}, "digest_last_sent": 0},
+      "steps": [
+        {"now": 1000000, "machine": "a", "hb": {"ts": 1000000, "status": "ok", "interval_s": 14400}, "expect": []},
+        {"now": 1014400, "machine": "a", "hb": {"ts": 1014400, "status": "ok", "interval_s": 14400}, "expect": ["outage"]},
+        {"now": 1028800, "machine": "a", "hb": {"ts": 1028800, "status": "ok", "interval_s": 14400}, "expect": []},
+        {"now": 1100799, "machine": "a", "hb": {"ts": 1100799, "status": "ok", "interval_s": 14400}, "expect": []},
+        {"now": 1115200, "machine": "a", "hb": {"ts": 1115200, "status": "ok", "interval_s": 14400}, "expect": ["outage"]}
+      ],
+      "states": {"a": "ok"}, "outbox": 2
+    },
+    {
+      "name": "the digest is sent late rather than not at all, and only once (Monday 08:00 UTC = 1794816000)",
+      "config": {"machines": [{"id": "a", "interval_s": 604800}], "chats": [1], "digest": {"weekday": 1, "hour_utc": 8}},
+      "state": {"machines": {"a": {"id": "a", "last_ts": 1794700000, "last_seen": 1794700000, "history": [], "paused_until": 0, "overdue": false, "overdue_since": 0, "alerts_sent": 0, "next_alert_at": 0, "consecutive_failures": 0}}, "digest_last_sent": 1794211200, "last_check": 1794815000},
+      "steps": [
+        {"now": 1794815999, "check": true, "expect": []},
+        {"now": 1794817700, "check": true, "expect": ["digest"]},
+        {"now": 1794817800, "check": true, "expect": []},
+        {"now": 1794819500, "check": true, "expect": []}
+      ],
+      "states": {"a": "ok"}, "outbox": 1
+    },
+    {
+      "name": "a digest more than a day late is skipped",
+      "config": {"machines": [{"id": "a", "interval_s": 604800}], "chats": [1], "digest": {"weekday": 1, "hour_utc": 8}},
+      "state": {"machines": {}, "digest_last_sent": 1794211200, "last_check": 1794901000},
+      "steps": [
+        {"now": 1794902400, "check": true, "expect": []}
+      ],
+      "states": {"a": "unknown"}, "outbox": 0
+    },
+    {
+      "name": "midnight is a valid digest hour, and twelve machines take two messages (Sunday 00:00 UTC = 1794700800)",
+      "config": {"machines": [{"id": "m01"}, {"id": "m02"}, {"id": "m03"}, {"id": "m04"}, {"id": "m05"}, {"id": "m06"}, {"id": "m07"}, {"id": "m08"}, {"id": "m09"}, {"id": "m10"}, {"id": "m11"}, {"id": "m12"}], "chats": [1], "digest": {"weekday": 0, "hour_utc": 0}},
+      "state": {"machines": {}, "digest_last_sent": 1794096000, "last_check": 1794700000},
+      "steps": [
+        {"now": 1794700799, "check": true, "expect": []},
+        {"now": 1794700800, "check": true, "expect": ["digest", "digest"]}
+      ],
+      "states": {}, "outbox": 2
+    },
+    {
+      "name": "every chat gets the alert, and a failed delivery is retried after 1, 2 and 4 minutes",
+      "config": {"machines": [], "chats": [1, 2], "digest": null},
+      "state": null,
+      "steps": [
+        {"now": 1000000, "check": true, "expect": ["started"]},
+        {"now": 1000000, "send": false, "messages": 2},
+        {"now": 1000059, "send": false, "messages": 0},
+        {"now": 1000060, "send": false, "messages": 2},
+        {"now": 1000179, "send": false, "messages": 0},
+        {"now": 1000180, "send": false, "messages": 2},
+        {"now": 1000419, "send": false, "messages": 0},
+        {"now": 1000420, "send": true, "messages": 2},
+        {"now": 1009999, "send": true, "messages": 0}
+      ],
+      "states": {}, "outbox": 0
+    },
+    {
+      "name": "a crash while sending repeats the alert instead of losing it",
+      "config": {"machines": [], "chats": [1], "digest": null},
+      "state": null,
+      "steps": [
+        {"now": 1000000, "check": true, "expect": ["started"]},
+        {"now": 1000000, "send": null, "messages": 1},
+        {"now": 1000030, "send": true, "messages": 0},
+        {"now": 1000060, "send": true, "messages": 1},
+        {"now": 1000120, "send": true, "messages": 0}
+      ],
+      "states": {}, "outbox": 0
+    },
+    {
+      "name": "retries end after a day",
+      "config": {"machines": [], "chats": [1], "digest": null},
+      "state": null,
+      "steps": [
+        {"now": 1000000, "check": true, "expect": ["started"]},
+        {"now": 1086400, "send": false, "messages": 1},
+        {"now": 1090000, "send": false, "messages": 0}
+      ],
+      "states": {}, "outbox": 0
+    }
+  ]
+}

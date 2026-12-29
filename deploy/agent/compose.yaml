@@ -1,0 +1,53 @@
+# Sentinel's backup agent in Docker (server, NAS, Raspberry Pi).
+#
+#   1. List your folders under "volumes" below.
+#   2. docker compose up -d
+#   3. docker compose exec agent sentinel init
+#
+# The agent waits for step 3 and then starts by itself. To back up a whole
+# server including its system files, install the binary instead: it can restore
+# in place. Docs: docs/deployment/docker.md
+name: sentinel
+
+services:
+  agent:
+    # Built from this repository. To use a published image instead, delete
+    # "build" and set image: ghcr.io/<owner>/sentinel:<version>
+    build:
+      context: ../..
+      target: agent
+    image: sentinel
+    restart: unless-stopped
+    environment:
+      TZ: Etc/UTC                           # e.g. Europe/Berlin, for times in messages
+    volumes:
+      # What to back up: everything under /backup. One line per folder, read-only.
+      - /srv:/backup/srv:ro
+      # - /home:/backup/home:ro
+      # - some-docker-volume:/backup/some-docker-volume:ro
+
+      # Restored files go here.
+      - ./restore:/restore
+
+      # Settings, the repository password and the Google Drive token.
+      - ./config:/etc/sentinel
+      - state:/var/lib/sentinel             # history and scratch space
+      - cache:/var/cache/sentinel           # speeds up backups; safe to delete
+
+    init: true
+    stop_grace_period: 1m
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Enough to read every file and to give restored files back to their owners.
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER, SETFCAP]
+    security_opt:
+      - no-new-privileges:true
+      - label=disable                       # SELinux hosts: may read files of other services
+
+volumes:
+  state:
+  cache:
+  # some-docker-volume:
+  #   external: true

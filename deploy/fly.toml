@@ -1,0 +1,40 @@
+# Sentinel's watchdog on Fly.io. Run these from the repository's root folder,
+# because the image is built from there:
+#
+#   1. Put your app's name and a region below, then: fly apps create NAME
+#   2. cp deploy/watchdog/.env.example deploy/watchdog/.env     # and fill it in
+#      fly secrets import --app NAME < deploy/watchdog/.env
+#   3. fly deploy --config deploy/fly.toml --ha=false
+#   4. On each machine: sudo sentinel watchdog connect https://NAME.fly.dev
+#      It prints a line to set as a secret: fly secrets set --app NAME MACHINE_...=swd1_...
+#
+# Docs: docs/deployment/docker.md
+app = "NAME"
+primary_region = "fra"
+
+[build]
+  build-target = "watchdog"
+
+# The state. One volume belongs to one Machine, hence --ha=false above.
+[mounts]
+  source = "sentinel_watchdog"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # It has to stay awake to notice that a machine went silent.
+  auto_stop_machines = "off"
+  auto_start_machines = false
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

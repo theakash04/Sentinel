@@ -1,0 +1,11 @@
+# Send only what the images are built from. That also keeps secrets (.dev,
+# .dev.vars) and node_modules out of the build.
+*
+!go.mod
+!go.sum
+!agent
+!internal
+!watchdog
+watchdog/worker
+watchdog/testdata
+**/*_test.go

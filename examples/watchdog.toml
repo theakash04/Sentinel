@@ -1,0 +1,45 @@
+# Self-hosted watchdog config (/etc/sentinel-watchdog/watchdog.toml).
+# Run it on a machine that does NOT share a failure domain with the servers
+# it watches: different provider > different region > same company.
+#
+# Everything here can also be set with environment variables, which win over
+# this file: see docs/guides/watchdog.md. With them the file is optional.
+
+# public_url = "https://watchdog.example.com"   # used to build registration tokens
+listen = ":8080"                 # put a TLS reverse proxy (Caddy) in front
+state_file = "/var/lib/sentinel-watchdog/state.json"
+# Or keep the state in S3 or a compatible service. Needs AWS_ACCESS_KEY_ID and
+# AWS_SECRET_ACCESS_KEY in the environment; for services other than AWS add
+# &endpoint=https://…  `sentinel-watchdog check` tests whether it works.
+# state_url = "s3://my-bucket/sentinel/state.json?region=eu-central-1"
+check_every_s = 60
+grace_s = 1800                   # overdue after 2 × interval + grace
+
+[telegram]
+token = "123456:ABC-your-bot-token"   # or env SENTINEL_WD_TELEGRAM_TOKEN
+chat_ids = [123456789]
+
+# Optional read-only web dashboard at https://<watchdog>/ (HTTP Basic auth).
+# Off unless a password is set. Use 16+ random characters (openssl rand -base64 24),
+# or set it through the env var SENTINEL_WD_UI_PASSWORD instead.
+# [ui]
+# username = "admin"
+# password = "change-me-to-something-long-and-random"
+
+[digest]
+enabled = true
+weekday = "monday"
+hour_utc = 8                     # 0 is midnight
+
+# One block per agent. `sudo sentinel-watchdog machine add <id>` writes it and
+# prints the token to paste on that machine.
+[[machine]]
+id = "hetzner-01"
+secret = "generated-by-sentinel-init-40-chars-long"
+interval_s = 14400
+
+[[machine]]
+id = "db-1"
+secret = "another-generated-secret-40-chars-long"
+interval_s = 7200
+grace_s = 900

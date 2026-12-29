@@ -1,0 +1,32 @@
+[Unit]
+Description=Sentinel backup agent (scheduler + Telegram bot)
+Documentation=https://github.com/sentinel-backup/sentinel
+# time-sync: a Raspberry Pi has no battery clock, and heartbeats carry the time.
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/sentinel daemon
+Restart=always
+RestartSec=30
+# Root is required to read every file on the system.
+User=root
+# Backups are background work: never starve the services being backed up.
+Nice=10
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+RuntimeDirectory=sentinel
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+StateDirectory=sentinel
+StateDirectoryMode=0700
+CacheDirectory=sentinel
+CacheDirectoryMode=0700
+UMask=0077
+# Let restic finish writing a pack and release its repo lock on shutdown.
+KillSignal=SIGINT
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

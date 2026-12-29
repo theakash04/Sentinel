@@ -1,0 +1,38 @@
+# Web server: full system, with the app's uploads cache excluded and a
+# brief maintenance-mode freeze around the snapshot for consistency.
+
+[machine]
+id = "web-1"
+
+[backup]
+mode = "full"
+interval_hours = 4
+exclude = [
+  "/var/www/*/storage/framework/cache",
+  "/var/www/*/node_modules",
+  "/home/*/.npm",
+  "/var/log/nginx/*.gz",
+]
+
+# Pre-hooks run in order; any failure fails the run (loudly).
+# Post-hooks always run, with SENTINEL_STATUS=ok|failed in the environment.
+[[hooks.pre]]
+name = "sqlite-snapshot"
+command = "sqlite3 /var/www/app/db.sqlite \".backup '/var/backups/app-db.sqlite'\""
+timeout = "10m"
+
+[[hooks.post]]
+name = "log"
+command = "logger -t sentinel \"backup finished: $SENTINEL_STATUS\""
+
+[repo]
+remote = "gdrive"
+path = "backups/web-1"
+
+[telegram]
+token = "123456:ABC-your-bot-token"
+allowed_chat_ids = [123456789]
+
+[watchdog]
+url = "https://sentinel-watchdog.you.workers.dev"
+secret = "generated-by-sentinel-init-40-chars-long"

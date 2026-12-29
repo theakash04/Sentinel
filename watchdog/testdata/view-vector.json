@@ -1,0 +1,111 @@
+{
+  "machine": {
+    "id": "v1",
+    "secret": "view-vector-secret-xyz",
+    "interval_s": 3600,
+    "grace_s": 600
+  },
+  "heartbeats": [
+    {
+      "now": 1800000000,
+      "hb": {
+        "ts": 1800000000,
+        "status": "ok",
+        "bytes_added": 5000,
+        "snapshot_id": "aaaa1111",
+        "snapshot_count": 4,
+        "repo_size": 900000,
+        "duration_s": 12,
+        "interval_s": 3600,
+        "check_ok": true,
+        "version": "v0.1.0"
+      }
+    },
+    {
+      "now": 1800003600,
+      "hb": {
+        "ts": 1800003600,
+        "status": "nochange",
+        "bytes_added": 0,
+        "snapshot_count": 4,
+        "repo_size": 900000,
+        "duration_s": 0,
+        "interval_s": 3600,
+        "drill_ok": false
+      }
+    },
+    {
+      "now": 1800007200,
+      "hb": {
+        "ts": 1800007200,
+        "status": "failed",
+        "bytes_added": 0,
+        "snapshot_count": 0,
+        "repo_size": 0,
+        "duration_s": 0,
+        "interval_s": 3600,
+        "error": "rclone: couldn't connect"
+      }
+    }
+  ],
+  "now": 1800010000,
+  "expect": [
+    {
+      "id": "v1",
+      "state": "unknown",
+      "last_seen": 0,
+      "interval_s": 3600,
+      "deadline": 0,
+      "paused_until": 0,
+      "overdue_since": 0,
+      "consecutive_failures": 0,
+      "history": []
+    },
+    {
+      "id": "v1",
+      "state": "ok",
+      "last_seen": 1800007200,
+      "last_status": "failed",
+      "interval_s": 3600,
+      "deadline": 1800015000,
+      "paused_until": 0,
+      "overdue_since": 0,
+      "consecutive_failures": 1,
+      "last_drill_ok": false,
+      "last_check_ok": true,
+      "last": {
+        "ts": 1800007200,
+        "status": "failed",
+        "bytes_added": 0,
+        "snapshot_count": 0,
+        "repo_size": 0,
+        "duration_s": 0,
+        "interval_s": 3600,
+        "error": "rclone: couldn't connect"
+      },
+      "history": [
+        {
+          "seen": 1800000000,
+          "status": "ok",
+          "bytes_added": 5000,
+          "snapshot_count": 4,
+          "repo_size": 900000
+        },
+        {
+          "seen": 1800003600,
+          "status": "nochange",
+          "bytes_added": 0,
+          "snapshot_count": 4,
+          "repo_size": 900000
+        },
+        {
+          "seen": 1800007200,
+          "status": "failed",
+          "bytes_added": 0,
+          "snapshot_count": 0,
+          "repo_size": 0
+        }
+      ]
+    }
+  ]
+}

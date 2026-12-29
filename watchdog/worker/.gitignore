@@ -1,0 +1,8 @@
+# Next to the code because the Vercel and Netlify tools read it, too: they must
+# not upload these.
+node_modules/
+.wrangler/
+.netlify/
+.vercel/
+.dev.vars*
+.env*

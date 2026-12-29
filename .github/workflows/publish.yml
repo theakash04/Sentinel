@@ -1,0 +1,24 @@
+# Every push to the main branch: run all of CI, then publish the images as
+# "edge". Versioned releases are made by release.yml.
+name: publish
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: # the "Run workflow" button
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml

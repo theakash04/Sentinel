@@ -1,0 +1,56 @@
+# Database server: consistent logical dumps via pre-hooks, raw data
+# directories excluded (a live copy of datadir files is not restorable).
+# Dumps land in /var/backups (included) and are deduplicated by restic, so
+# an unchanged dump costs ~0 bytes of upload.
+
+[machine]
+id = "db-1"
+
+[backup]
+mode = "full"
+interval_hours = 2
+jitter_minutes = 10
+exclude = [
+  "/var/lib/postgresql/*/main",   # use the dump instead
+  "/var/lib/mysql",
+  "/var/lib/redis/*.rdb.tmp",
+]
+
+[[hooks.pre]]
+name = "postgres"
+# --rsyncable keeps compressed dumps dedup-friendly between runs
+command = "install -d -m 700 -o postgres /var/backups/postgres && sudo -u postgres pg_dumpall --clean | zstd -q -T0 --rsyncable -o /var/backups/postgres/all.sql.zst -f"
+timeout = "1h"
+
+[[hooks.pre]]
+name = "mysql"
+command = "install -d -m 700 /var/backups/mysql && mysqldump --all-databases --single-transaction --routines --events | zstd -q -T0 --rsyncable -o /var/backups/mysql/all.sql.zst -f"
+timeout = "1h"
+
+[[hooks.pre]]
+name = "redis"
+command = "redis-cli --rdb /var/backups/redis-dump.rdb >/dev/null"
+timeout = "15m"
+
+[retention]
+hourly = 72
+daily = 30
+weekly = 12
+monthly = 24
+
+[verify]
+check_every = "7d"
+subset = "10%"
+drill_every = "14d"
+
+[repo]
+remote = "gdrive"
+path = "backups/db-1"
+
+[telegram]
+token = "123456:ABC-your-bot-token"
+allowed_chat_ids = [123456789]
+
+[watchdog]
+url = "https://sentinel-watchdog.you.workers.dev"
+secret = "generated-by-sentinel-init-40-chars-long"

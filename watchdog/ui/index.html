@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sentinel watchdog</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f4f1;
+  --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #6b6a66;
+  --gridline: #e1e0d9;
+  --baseline: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --neutral: #a9a89f;
+  --good-text: #006300;
+  --critical-text: #b02a2a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #9a9991;
+    --gridline: #2c2c2a;
+    --baseline: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --neutral: #5f5e59;
+    --good-text: #0ca30c;
+    --critical-text: #f07070;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary); font: 14px/1.45 var(--sans); }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 20px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.sub button { font: inherit; color: inherit; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 2px 10px; margin-left: 8px; cursor: pointer; }
+.sub button:hover { background: var(--surface-1); }
+#login { max-width: 320px; margin: 10vh auto; }
+#login label { display: grid; gap: 4px; color: var(--text-secondary); }
+#login input, #login button { font: inherit; color: var(--text-primary); background: var(--surface-0); border: 1px solid var(--baseline); border-radius: 6px; padding: 8px 10px; }
+#login button { font-weight: 600; cursor: pointer; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .n { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .l { color: var(--text-secondary); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card-head h2 { font: 600 16px var(--mono); margin: 0; overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--neutral); }
+.s-ok { background: var(--good); } .s-paused { background: var(--warning); }
+.s-failing { background: var(--serious); } .s-overdue { background: var(--critical); }
+.s-unknown { background: var(--neutral); }
+.r-ok { background: var(--good); } .r-nochange { background: var(--neutral); }
+.r-failed { background: var(--critical); } .r-paused { background: var(--warning); }
+
+.lines { display: flex; flex-direction: column; gap: 2px; color: var(--text-secondary); }
+.lines b { color: var(--text-primary); font-weight: 600; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 0; }
+.stats div { min-width: 0; }
+.stats dt { color: var(--text-muted); font-size: 12px; }
+.stats dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
+.pass { color: var(--good-text); } .fail { color: var(--critical-text); }
+
+.note { border-radius: 8px; padding: 8px 10px; font-size: 13px; border: 1px solid var(--border); }
+.note.err { border-left: 4px solid var(--critical); }
+.note.warn { border-left: 4px solid var(--warning); }
+.note pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px var(--mono); color: var(--text-secondary); }
+
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.plot { position: relative; height: 72px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--baseline); background: linear-gradient(to bottom, var(--gridline) 1px, transparent 1px) 0 0 / 100% 50%; }
+.col { flex: 1 1 0; max-width: 24px; height: 100%; display: flex; align-items: flex-end; outline-offset: 2px; } /* full-height hit target */
+.bar { width: 100%; min-height: 4px; border-radius: 4px 4px 0 0; }
+.col:hover .bar, .col:focus-visible .bar { filter: brightness(1.15); }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.empty { color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center; }
+
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--gridline); }
+th { color: var(--text-muted); font-weight: 500; }
+td.num, th.num { text-align: right; }
+
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); display: none; white-space: nowrap; }
+#tip .t-row { display: flex; align-items: center; gap: 6px; }
+#err { display: none; }
+footer { margin-top: 24px; color: var(--text-muted); font-size: 12px; }
+@media (max-width: 420px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sentinel watchdog</h1>
+    <div class="sub"><span id="updated">Loading…</span><button id="refresh" type="button">Refresh</button></div>
+  </header>
+  <form id="login" class="card" hidden>
+    <label>Username <input name="username" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+  </form>
+  <div id="err" class="note err"></div>
+  <section class="tiles" id="tiles" aria-label="Summary"></section>
+  <section class="grid" id="machines" aria-label="Machines"></section>
+  <footer>Read-only view. Alerts are delivered by Telegram; <code>/status</code> stays available for uptime monitors.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+"use strict";
+const REFRESH_MS = 30000;
+const MAX_BARS = 48;
+const STATE = {
+  ok: "OK", overdue: "Overdue", failing: "Failing", paused: "Paused", unknown: "No heartbeat yet",
+};
+const RUN = { ok: "Backed up", nochange: "No changes", failed: "Failed", paused: "Paused", running: "Backing up" };
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.style.cssText = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k);
+  return e;
+}
+function bytes(n) {
+  if (n === undefined || n === null) return "—";
+  const u = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? String(v) : v.toFixed(v < 10 ? 1 : 0)) + " " + u[i];
+}
+function dur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + "s";
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return h ? d + "d " + h + "h" : d + "d";
+  if (h) return m ? h + "h " + m + "m" : h + "h";
+  return m + "m";
+}
+function ago(ts, now) { return ts ? dur(now - ts) + " ago" : "never"; }
+function abs(ts) { return ts ? new Date(ts * 1000).toLocaleString() : ""; }
+function short(ts) {
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " +
+    d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+function pf(v) {
+  if (v === undefined || v === null) return el("dd", {}, "—");
+  return el("dd", { class: v ? "pass" : "fail" }, v ? "Passed" : "Failed");
+}
+
+const tip = document.getElementById("tip");
+function showTip(target, rows) {
+  tip.replaceChildren(...rows);
+  tip.style.display = "block";
+  const r = target.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  let x = r.left + r.width / 2 - t.width / 2;
+  x = Math.max(8, Math.min(x, window.innerWidth - t.width - 8));
+  let y = r.top - t.height - 8;
+  if (y < 8) y = r.bottom + 8;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+function chart(m) {
+  const runs = m.history.slice(-MAX_BARS);
+  const wrap = el("div", {});
+  if (runs.length === 0) return el("div", { class: "empty" }, "No runs recorded yet");
+  const counts = {};
+  for (const r of runs) counts[r.status] = (counts[r.status] || 0) + 1;
+  const legend = el("div", { class: "legend" },
+    Object.keys(RUN).filter((k) => counts[k]).map((k) =>
+      el("span", {}, el("i", { class: "r-" + k }), RUN[k] + " " + counts[k])));
+  const maxB = Math.max(...runs.map((r) => r.bytes_added || 0), 1);
+  wrap.append(el("div", { class: "chart-head" },
+    el("span", {}, "Last " + runs.length + " runs · data added (top line " + bytes(maxB) + ")"), legend));
+
+  const plot = el("div", { class: "plot", role: "img", "aria-label": "Data added per run, last " + runs.length + " runs" });
+  for (const r of runs) {
+    const h = Math.max(4, Math.round(((r.bytes_added || 0) / maxB) * 72)); // linear: gridlines at 50% and 100% of the label
+    const label = short(r.seen) + ": " + (RUN[r.status] || r.status) + ", " + bytes(r.bytes_added || 0) + " added";
+    const b = el("div", { class: "col", tabindex: "0", "aria-label": label },
+      el("div", { class: "bar r-" + r.status, style: "height:" + h + "px" }));
+    const rows = () => [
+      el("div", { class: "t-row" }, el("span", { class: "dot r-" + r.status }), el("b", {}, RUN[r.status] || r.status)),
+      el("div", {}, abs(r.seen)),
+      el("div", {}, "Added " + bytes(r.bytes_added || 0)),
+      r.snapshot_count ? el("div", {}, r.snapshot_count + " snapshots · repo " + bytes(r.repo_size)) : null,
+    ].filter(Boolean);
+    b.addEventListener("mouseenter", () => showTip(b, rows()));
+    b.addEventListener("focus", () => showTip(b, rows()));
+    b.addEventListener("mouseleave", hideTip);
+    b.addEventListener("blur", hideTip);
+    plot.append(b);
+  }
+  wrap.append(plot, el("div", { class: "axis" }, el("span", {}, short(runs[0].seen)), el("span", {}, short(runs[runs.length - 1].seen))));
+
+  const tbody = el("tbody", {}, runs.slice().reverse().map((r) => el("tr", {},
+    el("td", {}, short(r.seen)),
+    el("td", {}, RUN[r.status] || r.status),
+    el("td", { class: "num" }, bytes(r.bytes_added || 0)),
+    el("td", { class: "num" }, r.snapshot_count ? String(r.snapshot_count) : "—"),
+    el("td", { class: "num" }, r.repo_size ? bytes(r.repo_size) : "—"))));
+  wrap.append(el("details", {}, el("summary", {}, "Show as table"),
+    el("table", {}, el("thead", {}, el("tr", {},
+      el("th", {}, "Time"), el("th", {}, "Result"), el("th", { class: "num" }, "Added"),
+      el("th", { class: "num" }, "Snapshots"), el("th", { class: "num" }, "Repo"))), tbody)));
+  return wrap;
+}
+
+function card(m, now) {
+  const last = m.last || {};
+  const lines = el("div", { class: "lines" });
+  lines.append(el("div", { title: abs(m.last_seen) }, "Last heartbeat ", el("b", {}, ago(m.last_seen, now)),
+    m.last_status ? " · " + (RUN[m.last_status] || m.last_status) : ""));
+  if (m.state === "overdue") {
+    lines.append(el("div", { title: abs(m.overdue_since || m.deadline) }, "Silent past its deadline since ",
+      el("b", {}, ago(m.overdue_since || m.deadline, now))));
+  } else if (m.deadline) {
+    lines.append(el("div", { title: abs(m.deadline) }, "Alerts if silent for ", el("b", {}, dur(m.deadline - now)),
+      " · runs every " + dur(m.interval_s)));
+  } else {
+    lines.append(el("div", {}, "Expected every " + dur(m.interval_s)));
+  }
+
+  if (m.running_since && m.state !== "overdue") {
+    lines.append(el("div", { title: abs(m.running_since) }, "Backup in progress for ", el("b", {}, dur(now - m.running_since))));
+  }
+
+  const stat = (k, v) => el("div", {}, el("dt", {}, k), typeof v === "string" ? el("dd", {}, v) : v);
+  const stats = el("dl", { class: "stats" },
+    stat("Snapshots", last.snapshot_count !== undefined ? String(last.snapshot_count) : "—"),
+    stat("Repo size", last.repo_size !== undefined ? bytes(last.repo_size) : "—"),
+    stat("Last upload", last.bytes_added !== undefined ? bytes(last.bytes_added) : "—"),
+    stat("Integrity check", pf(m.last_check_ok)),
+    stat("Restore drill", pf(m.last_drill_ok)),
+    stat("Agent", last.version || "—"));
+
+  const c = el("article", { class: "card", "aria-label": m.id },
+    el("div", { class: "card-head" }, el("h2", {}, m.id),
+      el("span", { class: "pill" }, el("span", { class: "dot s-" + m.state }), STATE[m.state] || m.state)),
+    lines, stats);
+  if (m.paused_until > now) {
+    c.append(el("div", { class: "note warn" }, "Backups paused until " + abs(m.paused_until) + " (" + dur(m.paused_until - now) + " left)."));
+  }
+  if (m.consecutive_failures > 0) {
+    c.append(el("div", { class: "note err" },
+      m.consecutive_failures + (m.consecutive_failures === 1 ? " failed run" : " failed runs in a row"),
+      last.error ? el("pre", {}, last.error) : null));
+  }
+  c.append(chart(m));
+  return c;
+}
+
+function tiles(ms) {
+  const n = (f) => ms.filter(f).length;
+  const t = (num, label, cls) => el("div", { class: "tile" }, el("div", { class: "n" }, String(num)),
+    el("div", { class: "l" }, el("span", { class: "dot " + cls }), label));
+  return [
+    t(n((m) => m.state === "ok"), "Healthy", "s-ok"),
+    t(n((m) => m.state === "overdue" || m.state === "failing"), "Need attention", "s-overdue"),
+    t(n((m) => m.state === "paused"), "Paused", "s-paused"),
+    t(n((m) => m.state === "unknown"), "Never reported", "s-unknown"),
+  ];
+}
+
+// Normally the browser asks for the password and sends it by itself. This form is
+// for when it can't: AWS Lambda drops the header that makes it ask, and somebody
+// may have pressed Cancel. What is typed is only kept in this page's memory.
+const login = document.getElementById("login");
+let credentials = "";
+login.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = new FormData(login);
+  const utf8 = new TextEncoder().encode(f.get("username") + ":" + f.get("password"));
+  credentials = "Basic " + btoa(String.fromCharCode(...utf8));
+  load();
+});
+function askForLogin(ask) {
+  login.hidden = !ask;
+  for (const id of ["tiles", "machines", "refresh"]) document.getElementById(id).hidden = ask;
+}
+
+const rank = { overdue: 0, failing: 1, unknown: 2, paused: 3, ok: 4 };
+async function load() {
+  const err = document.getElementById("err");
+  try {
+    // Built from origin + path so it works when the page was opened as
+    // https://user:pass@host/ (fetch rejects URLs that carry credentials).
+    const r = await fetch(new URL("api/dashboard", location.origin + location.pathname), {
+      cache: "no-store", credentials: "same-origin", headers: credentials ? { Authorization: credentials } : {},
+    });
+    if (r.status === 401) {
+      document.getElementById("updated").textContent = credentials ? "Wrong username or password" : "Please sign in";
+      err.style.display = "none";
+      credentials = "";
+      askForLogin(true);
+      return;
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    askForLogin(false);
+    const ms = d.machines.slice().sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9) || a.id.localeCompare(b.id));
+    document.getElementById("tiles").replaceChildren(...tiles(ms));
+    const grid = document.getElementById("machines");
+    grid.replaceChildren(...(ms.length ? ms.map((m) => card(m, d.now)) : [el("div", { class: "empty" }, "No machines configured")]));
+    document.getElementById("updated").textContent =
+      ms.length + (ms.length === 1 ? " machine" : " machines") + " · updated " + new Date().toLocaleTimeString() + " · refreshes every 30s";
+    document.title = (d.ok ? "" : "(!) ") + "Sentinel watchdog";
+    err.style.display = "none";
+  } catch (e) {
+    err.textContent = "Could not load status (" + e.message + "). Retrying…";
+    err.style.display = "block";
+  }
+}
+document.getElementById("refresh").addEventListener("click", load);
+const refresh = () => { if (!document.hidden && login.hidden) load(); };
+document.addEventListener("visibilitychange", refresh);
+load();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>

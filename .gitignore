@@ -1,0 +1,11 @@
+/dist/
+*.test
+*.out
+
+# local dev sandbox (docs/deployment/development.md)
+/.dev/
+
+# settings, secrets and data of the Compose files in deploy/
+/deploy/watchdog/.env
+/deploy/agent/config/
+/deploy/agent/restore/

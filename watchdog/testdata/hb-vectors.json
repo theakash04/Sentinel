@@ -1,0 +1,160 @@
+{
+  "_comment": "Canonical heartbeat protocol + watchdog rule vectors. Both the Go watchdog (internal/hb, watchdog/internal/core) and the TypeScript Worker (watchdog/worker) must pass every case. Alert texts are implementation-defined; kinds are not.",
+  "signatures": [
+    {
+      "secret": "test-secret-0123456789",
+      "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}",
+      "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d"
+    },
+    {
+      "secret": "test-secret-0123456789",
+      "body": "{\"ts\":1732032000,\"status\":\"nochange\",\"bytes_added\":0,\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":3,\"interval_s\":14400}",
+      "sig": "a8b60dcfd3004b2500b653da6bce6f85b33ad59e57912185f666f7e2b573e281"
+    },
+    {
+      "secret": "test-secret-0123456789",
+      "body": "{\"ts\":1732032600,\"status\":\"failed\",\"bytes_added\":0,\"snapshot_count\":0,\"repo_size\":0,\"duration_s\":9,\"interval_s\":14400,\"error\":\"restic backup: exit 1\"}",
+      "sig": "b2b0626c986e43a74e8be6215cc18321ec4e8557fbb5af497a06d3de4a31d1f6"
+    },
+    {
+      "secret": "üñí¢ødé-secret-✓",
+      "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}",
+      "sig": "c4bea802c0d003f254189e767a71b1fa063c4c09ae1ac9fe1d6a6a30e89d3bbc"
+    }
+  ],
+  "verify": [
+    {"name": "valid", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032000, "last_ts": 0, "expect": "ok"},
+    {"name": "valid, long backup in progress", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"running\",\"duration_s\":5400,\"interval_s\":14400}", "sig": "6c64d95fc1ed4892f80f364ba4252bbd1352ff4dfd9aac2805371c04a4215c27", "now": 1732032000, "last_ts": 0, "expect": "ok"},
+    {"name": "valid at max skew", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032600, "last_ts": 0, "expect": "ok"},
+    {"name": "skew too large", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032601, "last_ts": 0, "expect": "skew"},
+    {"name": "future skew", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732031399, "last_ts": 0, "expect": "skew"},
+    {"name": "replay", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032000, "last_ts": 1732032000, "expect": "replay"},
+    {"name": "wrong secret", "secret": "another-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1048576,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032000, "last_ts": 0, "expect": "bad_signature"},
+    {"name": "tampered body", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\",\"bytes_added\":1,\"snapshot_id\":\"a1b2c3d4\",\"snapshot_count\":12,\"repo_size\":41000000000,\"duration_s\":42,\"interval_s\":14400}", "sig": "dcaf042360204a180e5515441373c52796b5619c933641d8fe741da415513c2d", "now": 1732032000, "last_ts": 0, "expect": "bad_signature"},
+    {"name": "non-hex signature", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\"}", "sig": "zz", "now": 1732032000, "last_ts": 0, "expect": "bad_signature"},
+    {"name": "empty signature", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"ok\"}", "sig": "", "now": 1732032000, "last_ts": 0, "expect": "bad_signature"},
+    {"name": "unknown status", "secret": "test-secret-0123456789", "body": "{\"ts\":1732032000,\"status\":\"weird\"}", "sig": "edc18a07b0ea641d050b9e19f85bdb98e1775690e46b600afffeb53c2295efe5", "now": 1732032000, "last_ts": 0, "expect": "bad_payload"}
+  ],
+  "tokens": [
+    {"token": "swd1_eyJ1IjoiaHR0cHM6Ly93ZC5leGFtcGxlLmNvbSIsImkiOiJoZXR6bmVyLTAxIiwicyI6InRlc3Qtc2VjcmV0LTAxMjM0NTY3ODkiLCJuIjoxNDQwMH0", "url": "https://wd.example.com", "id": "hetzner-01", "secret": "test-secret-0123456789", "interval_s": 14400},
+    {"token": "swd1_eyJ1IjoiaHR0cDovLzE5Mi4xNjguMS4yMDo4MDgwIiwiaSI6IlBpLnplcm9fMiIsInMiOiJvZGQgXCJjaGFyYWN0ZXJzXCIgXHUwMDNjXHUwMDI2XHUwMDNlIMO8bmQg4pyTIC8rPSIsIm4iOjkwMH0", "url": "http://192.168.1.20:8080", "id": "Pi.zero_2", "secret": "odd \"characters\" \u003c\u0026\u003e ünd ✓ /+=", "interval_s": 900}
+  ],
+  "scenarios": [
+    {
+      "name": "dead-man fires, escalates, recovers",
+      "machine": {"id": "hetzner-01", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 100, "snapshot_count": 10, "repo_size": 5000, "interval_s": 14400}, "expect": []},
+        {"now": 1030600, "tick": true, "expect": []},
+        {"now": 1030601, "tick": true, "expect": ["overdue"]},
+        {"now": 1030700, "tick": true, "expect": []},
+        {"now": 1034200, "tick": true, "expect": []},
+        {"now": 1034201, "tick": true, "expect": ["reminder"]},
+        {"now": 1048600, "tick": true, "expect": []},
+        {"now": 1048601, "tick": true, "expect": ["reminder"]},
+        {"now": 1050000, "hb": {"ts": 1050000, "status": "nochange", "snapshot_count": 10, "repo_size": 5000, "interval_s": 14400}, "expect": ["recovered"]},
+        {"now": 1050001, "tick": true, "expect": []}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "never-seen machine never alarms",
+      "machine": {"id": "fresh", "interval_s": 3600, "grace_s": 600},
+      "steps": [
+        {"now": 5000000, "tick": true, "expect": []}
+      ],
+      "final_state": "unknown"
+    },
+    {
+      "name": "pause suppresses dead-man until pause ends",
+      "machine": {"id": "db-1", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 100, "snapshot_count": 10, "repo_size": 5000, "interval_s": 14400}, "expect": []},
+        {"now": 1000100, "hb": {"ts": 1000100, "status": "paused", "paused_until": 1086500, "snapshot_count": 10, "repo_size": 5000, "interval_s": 14400}, "expect": ["paused"]},
+        {"now": 1080000, "tick": true, "expect": []},
+        {"now": 1102700, "tick": true, "expect": []},
+        {"now": 1102701, "tick": true, "expect": ["overdue"]}
+      ],
+      "final_state": "overdue"
+    },
+    {
+      "name": "growth spike (ransomware signature)",
+      "machine": {"id": "web-1", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 10485760, "snapshot_count": 10, "repo_size": 1000000000, "interval_s": 14400}, "expect": []},
+        {"now": 1014400, "hb": {"ts": 1014400, "status": "ok", "bytes_added": 10485760, "snapshot_count": 11, "repo_size": 1010000000, "interval_s": 14400}, "expect": []},
+        {"now": 1028800, "hb": {"ts": 1028800, "status": "nochange", "bytes_added": 0, "snapshot_count": 11, "repo_size": 1010000000, "interval_s": 14400}, "expect": []},
+        {"now": 1043200, "hb": {"ts": 1043200, "status": "ok", "bytes_added": 943718400, "snapshot_count": 12, "repo_size": 1950000000, "interval_s": 14400}, "expect": []},
+        {"now": 1057600, "hb": {"ts": 1057600, "status": "ok", "bytes_added": 2147483648, "snapshot_count": 13, "repo_size": 4100000000, "interval_s": 14400}, "expect": ["spike"]}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "snapshot count drop (tampering)",
+      "machine": {"id": "app-1", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 100, "snapshot_count": 20, "repo_size": 5000, "interval_s": 14400}, "expect": []},
+        {"now": 1014400, "hb": {"ts": 1014400, "status": "nochange", "snapshot_count": 19, "repo_size": 5000, "interval_s": 14400}, "expect": []},
+        {"now": 1028800, "hb": {"ts": 1028800, "status": "ok", "bytes_added": 100, "snapshot_count": 10, "repo_size": 5000, "interval_s": 14400}, "expect": ["snapshots_drop"]}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "repo shrink (tampering)",
+      "machine": {"id": "app-2", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 100, "snapshot_count": 3, "repo_size": 1000000000, "interval_s": 14400}, "expect": []},
+        {"now": 1014400, "hb": {"ts": 1014400, "status": "ok", "bytes_added": 100, "snapshot_count": 3, "repo_size": 500000000, "interval_s": 14400}, "expect": ["repo_shrink"]}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "consecutive failures; failed runs don't trigger shrink rules",
+      "machine": {"id": "app-3", "interval_s": 3600, "grace_s": 600},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "ok", "bytes_added": 100, "snapshot_count": 20, "repo_size": 1000000000, "interval_s": 3600}, "expect": []},
+        {"now": 1003600, "hb": {"ts": 1003600, "status": "failed", "snapshot_count": 0, "repo_size": 0, "interval_s": 3600, "error": "boom"}, "expect": []},
+        {"now": 1007200, "hb": {"ts": 1007200, "status": "failed", "snapshot_count": 0, "repo_size": 0, "interval_s": 3600, "error": "boom"}, "expect": ["failures"]},
+        {"now": 1010800, "hb": {"ts": 1010800, "status": "failed", "snapshot_count": 0, "repo_size": 0, "interval_s": 3600}, "expect": []}
+      ],
+      "final_state": "failing"
+    },
+    {
+      "name": "drill and check failures alert on transition only",
+      "machine": {"id": "app-4", "interval_s": 14400, "grace_s": 1800},
+      "steps": [
+        {"now": 1000000, "hb": {"ts": 1000000, "status": "nochange", "snapshot_count": 5, "repo_size": 5000, "interval_s": 14400, "drill_ok": true, "check_ok": true}, "expect": []},
+        {"now": 1014400, "hb": {"ts": 1014400, "status": "nochange", "snapshot_count": 5, "repo_size": 5000, "interval_s": 14400, "drill_ok": false, "check_ok": true}, "expect": ["drill_failed"]},
+        {"now": 1028800, "hb": {"ts": 1028800, "status": "nochange", "snapshot_count": 5, "repo_size": 5000, "interval_s": 14400, "drill_ok": false, "check_ok": false}, "expect": ["check_failed"]},
+        {"now": 1043200, "hb": {"ts": 1043200, "status": "nochange", "snapshot_count": 5, "repo_size": 5000, "interval_s": 14400, "drill_ok": true, "check_ok": false}, "expect": []}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "a long backup stays quiet while it makes progress, then silence alarms",
+      "machine": {"id": "slow-pi", "interval_s": 3600, "grace_s": 600},
+      "steps": [
+        {"now": 6000000, "hb": {"ts": 6000000, "status": "ok", "interval_s": 3600, "bytes_added": 1000, "snapshot_count": 1, "repo_size": 1000}, "expect": []},
+        {"now": 6007000, "hb": {"ts": 6007000, "status": "running", "interval_s": 3600, "duration_s": 6900}, "expect": []},
+        {"now": 6014000, "tick": true, "expect": []},
+        {"now": 6014500, "hb": {"ts": 6014500, "status": "running", "interval_s": 3600, "duration_s": 14400}, "expect": []},
+        {"now": 6022301, "tick": true, "expect": ["overdue"]},
+        {"now": 6030000, "hb": {"ts": 6030000, "status": "running", "interval_s": 3600, "duration_s": 29900}, "expect": ["recovered"]}
+      ],
+      "final_state": "ok"
+    },
+    {
+      "name": "running neither clears failures nor ends a pause",
+      "machine": {"id": "busy", "interval_s": 3600, "grace_s": 600},
+      "steps": [
+        {"now": 7000000, "hb": {"ts": 7000000, "status": "failed", "interval_s": 3600, "error": "x"}, "expect": []},
+        {"now": 7001800, "hb": {"ts": 7001800, "status": "running", "interval_s": 3600, "duration_s": 1800}, "expect": []},
+        {"now": 7003600, "hb": {"ts": 7003600, "status": "failed", "interval_s": 3600, "error": "x"}, "expect": ["failures"]},
+        {"now": 7003700, "hb": {"ts": 7003700, "status": "paused", "interval_s": 3600, "paused_until": 7090100}, "expect": ["paused"]},
+        {"now": 7005000, "hb": {"ts": 7005000, "status": "running", "interval_s": 3600, "duration_s": 60}, "expect": []},
+        {"now": 7050000, "tick": true, "expect": []}
+      ],
+      "final_state": "paused"
+    }
+  ]
+}

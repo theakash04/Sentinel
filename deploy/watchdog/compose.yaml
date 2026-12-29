@@ -1,0 +1,48 @@
+# Sentinel's watchdog in Docker. Run it somewhere that does not share a power
+# line, an internet connection or a provider with the machines it watches.
+#
+#   cp .env.example .env        # and fill it in
+#   docker compose up -d
+#
+# Agents need to reach it over HTTPS: put your reverse proxy in front of port
+# 8080, or use the tunnel below. Docs: docs/deployment/docker.md
+name: sentinel-watchdog
+
+services:
+  watchdog:
+    # Built from this repository. To use a published image instead, delete
+    # "build" and set image: ghcr.io/<owner>/sentinel-watchdog:<version>
+    build:
+      context: ../..
+      target: watchdog
+    image: sentinel-watchdog
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Makes the watchdog reachable without opening a port on your router. Create a
+  # tunnel in the Cloudflare dashboard, point its public hostname to
+  # http://watchdog:8080, put its token into .env, then:
+  #   docker compose --profile tunnel up -d
+  # (Cloudflare publishes this image for 64-bit systems only.)
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

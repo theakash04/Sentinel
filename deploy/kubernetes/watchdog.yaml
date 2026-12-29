@@ -1,0 +1,87 @@
+# Sentinel's watchdog on Kubernetes. Don't run it in the cluster it watches: if
+# that cluster goes down, so does the alarm.
+#
+#   1. Fill in the Secret and set the image.
+#   2. kubectl apply -f watchdog.yaml
+#   3. Route HTTPS traffic from your ingress to the Service "sentinel-watchdog".
+#
+# To add a machine, add its MACHINE_… line (printed on the machine by
+# `sudo sentinel watchdog connect https://…`) to the Secret, apply, and restart:
+#   kubectl rollout restart deployment/sentinel-watchdog
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sentinel-watchdog
+stringData:
+  TELEGRAM_TOKEN: ""
+  TELEGRAM_CHAT_IDS: ""
+  PUBLIC_URL: https://watchdog.example.com
+  # MACHINE_WEB_1: swd1_...
+  # UI_PASSWORD: ""                # dashboard; 16 or more characters
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sentinel-watchdog
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sentinel-watchdog
+  labels: {app: sentinel-watchdog}
+spec:
+  replicas: 1                      # the state is one file; never run two
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: sentinel-watchdog}
+  template:
+    metadata:
+      labels: {app: sentinel-watchdog}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: watchdog
+          image: ghcr.io/OWNER/sentinel-watchdog:VERSION
+          envFrom:
+            - secretRef: {name: sentinel-watchdog}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 5m, memory: 24Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: sentinel-watchdog}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinel-watchdog
+spec:
+  selector: {app: sentinel-watchdog}
+  ports:
+    - {name: http, port: 80, targetPort: http}

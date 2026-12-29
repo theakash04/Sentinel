@@ -1,0 +1,6 @@
+# The watchdog on Netlify; see docs/deployment/serverless.md.
+# The two functions are in netlify/functions. Everything they need is an
+# environment variable, set in the site's settings.
+
+[build]
+publish = "public"

@@ -1,0 +1,36 @@
+[Unit]
+Description=Sentinel watchdog (dead-man switch for Sentinel agents)
+Documentation=https://github.com/sentinel-backup/sentinel/blob/main/docs/guides/watchdog.md
+# time-sync: a Raspberry Pi has no battery clock, and heartbeats carry the time.
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The config holds secrets, so it stays root-only (0600). systemd reads it and
+# hands the unprivileged dynamic user a private copy in its credentials
+# directory (%d). Needs systemd 250+ (Debian 12, Ubuntu 22.04, RHEL 9 or newer).
+LoadCredential=watchdog.toml:/etc/sentinel-watchdog/watchdog.toml
+ExecStart=/usr/local/bin/sentinel-watchdog --config %d/watchdog.toml
+Restart=always
+RestartSec=10
+DynamicUser=yes
+StateDirectory=sentinel-watchdog
+StateDirectoryMode=0700
+# hardening: the watchdog only needs the network and its state dir
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

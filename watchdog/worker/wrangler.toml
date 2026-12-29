@@ -1,0 +1,28 @@
+# The watchdog on Cloudflare Workers. In this folder:
+#
+#   cp ../../deploy/watchdog/.env.example ../../deploy/watchdog/.env     # and fill it in
+#   npm ci
+#   npx wrangler login
+#   npx wrangler deploy --secrets-file ../../deploy/watchdog/.env
+#
+# That file holds every setting. Run the last line again after changing it, for
+# example to add a machine. Docs: docs/deployment/serverless.md
+name = "sentinel-watchdog"
+main = "src/hosts/cloudflare.ts"
+compatibility_date = "2025-11-01"
+keep_vars = true # a deploy must not delete variables that were added in the dashboard
+
+# The state. It is created with the first deploy and kept by later ones.
+[[durable_objects.bindings]]
+name = "WATCHDOG"
+class_name = "Watchdog"
+
+[exports.Watchdog]
+type = "durable-object"
+storage = "sqlite"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true # logs in the dashboard
